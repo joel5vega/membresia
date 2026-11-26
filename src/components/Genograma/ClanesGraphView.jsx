@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, BarChart2 } from 'lucide-react';
 import { useConstellation } from '../../hooks/useConstellation';
 import { useFamilyHalos } from '../../hooks/useFamilyHalos';
 import { usePanZoom } from '../../hooks/usePanZoom';
@@ -11,6 +11,7 @@ import { DEFAULT_FILTERS, applyFilters, countFilters } from '../../genograma/gra
 import ConstellationSearch from './ConstellationSearch';
 import FilterBar from './FilterBar';
 import PersonSheet from './PersonSheet';
+import AnalysisPanel from './AnalysisPanel';
 
 const NUCLEUS = '#00aba9';
 const CHURCH = '#6a00ff';
@@ -32,25 +33,27 @@ export default function ClanesGraphView() {
   const [selectedKey, setSelectedKey] = useState(null);
   const [query, setQuery] = useState('');
   const [showHidden, setShowHidden] = useState(false);
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState({
+    ...DEFAULT_FILTERS,
+    externos: false,
+    avanzadas: false,
+  });
+  const [showAnalysis, setShowAnalysis] = useState(false);
 
   const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
 
-  // 1. Vista filtrada (el layout usa el grafo completo; aquí solo se filtra)
   const view = useMemo(
     () => applyFilters(graph, filters, { hiddenSet, showHidden, status }),
     [graph, filters, hiddenSet, showHidden, status]
   );
   const counts = useMemo(() => countFilters(graph, status), [graph, status]);
 
-  // 2. Halos de familia extensa
   const viewPeople = useMemo(() => {
     const ids = new Set(view.nodes.map((n) => n.id));
     return people.filter((p) => ids.has(p.id));
   }, [people, view.nodes]);
   const halos = useFamilyHalos({ nodes: viewPeople, edges: view.edges }, positions);
 
-  // 3. Núcleos visibles
   const viewNuclei = useMemo(() => {
     const ids = new Set(view.nodes.map((n) => n.id));
     return nuclei
@@ -73,7 +76,6 @@ export default function ClanesGraphView() {
     return m;
   }, [viewNuclei]);
 
-  // 4. Selección y búsqueda
   const person = toPerson(people.find((p) => p.id === selectedKey));
   const matches = useMemo(() => {
     const q = norm(query);
@@ -123,6 +125,10 @@ export default function ClanesGraphView() {
             {showHidden ? 'Ocultar' : `Ver ocultos (${hidden.length})`}
           </button>
         )}
+        
+        <button onClick={() => setShowAnalysis(true)} style={pillBtn}>
+          <BarChart2 size={14} /> Analizar
+        </button>
 
         <FilterBar filters={filters} onChange={setFilters} counts={counts} />
       </div>
@@ -173,9 +179,11 @@ export default function ClanesGraphView() {
             const a = positions.get(e.source);
             const b = positions.get(e.target);
             if (!a || !b) return null;
+            
             const lit = !matches || (matches.has(e.source) && matches.has(e.target));
             const inNucleus = nucleusOf.has(e.source) && nucleusOf.get(e.source) === nucleusOf.get(e.target);
             const friend = e.tipo === 'amistad';
+            
             return (
               <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
                     stroke={friend ? '#fa6800' : inNucleus ? NUCLEUS : '#2d89ef'}
@@ -191,38 +199,53 @@ export default function ClanesGraphView() {
             if (!p) return null;
             const size = n.esMiembroIglesia ? 14 : 9;
             const church = isAvanzada(n);
-            const dim = matches && !matches.has(n.id);
+            
+            const matchesSearch = matches && matches.has(n.id);
+            const isDimmed = matches && !matchesSearch;
+
             const st = status[n.id];
             const ring =
               n.id === selectedKey ? '#fff'
-              : matches?.has(n.id) ? '#facc15'
+              : matchesSearch ? '#facc15'
               : hovered === n.id ? '#fff'
               : 'transparent';
+
+            const formOpacity = isDimmed ? 0.15 : 1;
+            const photoOpacity = isDimmed ? 0.3 : 1;
+
             const common = {
               fill: st === 'fallecido' ? '#6b6b6b' : n.esMiembroIglesia ? colorOf(n) : '#0d0d0d',
               stroke: ring !== 'transparent' ? ring : st === 'fallecido' ? '#6b6b6b' : colorOf(n),
               strokeWidth: ring !== 'transparent' ? 3 : 2,
               strokeDasharray: st === 'no-asiste' ? '3 3' : undefined,
+              opacity: formOpacity
             };
 
             return (
               <g key={n.id} transform={`translate(${p.x}, ${p.y})`}
-                 opacity={dim ? 0.12 : hiddenSet.has(n.id) ? 0.35 : st === 'no-asiste' ? 0.55 : 1}
                  style={{ cursor: 'pointer' }}
                  onMouseEnter={() => setHovered(n.id)}
                  onMouseLeave={() => setHovered(null)}
                  onClick={() => !wasDragged() && pick(n)}>
                 <circle r={Math.max(size, 24 / transform.scale)} fill="transparent" />
+                
                 {church
                   ? <rect x={-size} y={-size} width={size * 2} height={size * 2} {...common} />
                   : <circle r={size} {...common} />}
-                {st === 'fallecido' && <text x={size} y={-size + 2} fontSize={16} fill="#fff">✝</text>}
+                
+                {st === 'fallecido' && <text x={size} y={-size + 2} fontSize={16} fill="#fff" opacity={formOpacity}>✝</text>}
+                
                 {n.photoUrl && (
                   <image href={n.photoUrl} x={-size + 2} y={-size + 2}
                          width={(size - 2) * 2} height={(size - 2) * 2}
-                         style={{ clipPath: church ? 'inset(0)' : 'circle(50%)', filter: st === 'fallecido' ? 'grayscale(1)' : undefined }} />
+                         opacity={photoOpacity}
+                         style={{ 
+                           clipPath: church ? 'inset(0)' : 'circle(50%)', 
+                           filter: st === 'fallecido' ? 'grayscale(1)' : undefined 
+                         }} />
                 )}
-                {(hovered === n.id || matches?.has(n.id)) && (
+                
+                {(hovered === n.id || matches?.has(n.id)) && !isDimmed && (
                   <g transform={`translate(0, ${size + 16})`}>
                     <rect x={-70} y={-12} width={140} height={24} rx={6} fill="rgba(0,0,0,0.9)" />
                     <text textAnchor="middle" y={4} fill="#fff" fontSize={11} fontWeight={600}>{n.nombre}</text>
@@ -233,6 +256,15 @@ export default function ClanesGraphView() {
           })}
         </g>
       </svg>
+
+      {showAnalysis && (
+        <AnalysisPanel
+          people={viewPeople}
+          edges={view.edges}
+          onClose={() => setShowAnalysis(false)}
+          onPickPerson={(p) => pick({ id: p.id })}
+        />
+      )}
 
       {person && (
         <PersonSheet
