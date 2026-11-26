@@ -18,21 +18,19 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
     try {
       const registration = await navigator.serviceWorker.register(
         `${import.meta.env.BASE_URL}sw.js`,
-        { scope: import.meta.env.BASE_URL }
+        { scope: import.meta.env.BASE_URL, updateViaCache: 'none' } // 👈 evita cache del propio sw.js
       );
-      console.log('Service Worker registered successfully:', registration);
+      console.log('SW registrado:', registration);
+
+      // 👇 fuerza comprobación de nueva versión al cargar
+      registration.update();
 
       await initDB();
-      console.log('IndexedDB initialized for offline support');
+      console.log('IndexedDB listo');
 
       setInterval(() => registration.update(), 60000);
     } catch (error) {
-      console.error('Service Worker registration failed:', error);
+      console.error('SW registration failed:', error);
     }
   });
-} else if (!import.meta.env.PROD) {
-  // Still init IndexedDB in dev
-  initDB().catch(console.error);
-} else {
-  console.warn('Service Workers are not supported in this browser');
 }
