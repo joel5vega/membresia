@@ -109,7 +109,7 @@ export default function ClanesGraphView() {
         </button>
 
         <div style={{ color: '#fff' }}>
-          <h1 style={{ margin: 0, fontSize: 20 }}>Constelación Canaán</h1>
+          <h1 style={{ margin: 0, fontSize: 20 }}>Familias Canaán</h1>
           <p style={{ margin: 0, fontSize: 13, color: '#94a3b8' }}>
             {view.nodes.length} personas · {view.edges.length} conexiones · {shapes.length} núcleos
           </p>
